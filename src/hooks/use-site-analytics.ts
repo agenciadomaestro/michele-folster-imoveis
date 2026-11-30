@@ -15,8 +15,13 @@ export function usePageViewTracking() {
   const startTimeRef = useRef<number>(Date.now());
 
   useEffect(() => {
-    // Não rastreia rotas do painel administrativo
-    if (typeof window === "undefined" || currentPath.startsWith("/admin")) {
+    // Não rastreia rotas do painel administrativo ou de autenticação
+    if (
+      typeof window === "undefined" ||
+      currentPath.startsWith("/admin") ||
+      currentPath.startsWith("/auth") ||
+      currentPath.startsWith("/login")
+    ) {
       return;
     }
 
@@ -44,8 +49,8 @@ export function usePageViewTracking() {
       }
     };
 
-    // Atualização periódica a cada 15 segundos
-    const interval = setInterval(updateDuration, 15000);
+    // Atualização periódica a cada 10 segundos (heartbeat)
+    const interval = setInterval(updateDuration, 10000);
 
     // Atualização quando a aba perde foco ou a página é descarregada
     const handleVisibilityChange = () => {

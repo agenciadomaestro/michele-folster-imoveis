@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import {
   detectTrafficSource,
   formatDuration,
@@ -7,6 +7,31 @@ import {
 } from "@/lib/analytics";
 
 describe("Analytics Module Unit Tests", () => {
+  const originalLocation = window.location;
+  const originalReferrer = document.referrer;
+
+  beforeEach(() => {
+    // Reset window.location and document.referrer
+    delete (window as any).location;
+    window.location = {
+      ...originalLocation,
+      search: "",
+      pathname: "/",
+    } as any;
+    Object.defineProperty(document, "referrer", {
+      value: "",
+      configurable: true,
+    });
+  });
+
+  afterEach(() => {
+    window.location = originalLocation;
+    Object.defineProperty(document, "referrer", {
+      value: originalReferrer,
+      configurable: true,
+    });
+  });
+
   it("formats duration correctly for various second intervals", () => {
     expect(formatDuration(0)).toBe("0s");
     expect(formatDuration(-10)).toBe("0s");
@@ -44,5 +69,78 @@ describe("Analytics Module Unit Tests", () => {
 
   it("defaults to Acesso Direto when no params or referrers exist", () => {
     expect(detectTrafficSource()).toBe("Acesso Direto");
+  });
+
+  it("detects Google Meu Negócio correctly", () => {
+    window.location.search = "?utm_source=gmb";
+    expect(detectTrafficSource()).toBe("Google Meu Negócio");
+
+    window.location.search = "?utm_source=google_meu_negocio";
+    expect(detectTrafficSource()).toBe("Google Meu Negócio");
+
+    window.location.search = "?utm_source=google-business";
+    expect(detectTrafficSource()).toBe("Google Meu Negócio");
+  });
+
+  it("detects Meta Ads correctly", () => {
+    window.location.search = "?fbclid=IwAR123456";
+    expect(detectTrafficSource()).toBe("Meta Ads");
+
+    window.location.search = "?utm_source=instagram&utm_medium=cpc";
+    expect(detectTrafficSource()).toBe("Meta Ads");
+
+    window.location.search = "?utm_source=facebook&utm_medium=paid";
+    expect(detectTrafficSource()).toBe("Meta Ads");
+
+    window.location.search = "?utm_source=meta_ads";
+    expect(detectTrafficSource()).toBe("Meta Ads");
+  });
+
+  it("detects Google (Busca) correctly", () => {
+    window.location.search = "?utm_source=google";
+    expect(detectTrafficSource()).toBe("Google (Busca)");
+
+    window.location.search = "";
+    Object.defineProperty(document, "referrer", {
+      value: "https://www.google.com.br/",
+      configurable: true,
+    });
+    expect(detectTrafficSource()).toBe("Google (Busca)");
+  });
+
+  it("detects Instagram organic correctly", () => {
+    window.location.search = "?utm_source=instagram";
+    expect(detectTrafficSource()).toBe("Instagram");
+
+    window.location.search = "";
+    Object.defineProperty(document, "referrer", {
+      value: "https://l.instagram.com/",
+      configurable: true,
+    });
+    expect(detectTrafficSource()).toBe("Instagram");
+  });
+
+  it("detects Facebook organic correctly", () => {
+    window.location.search = "?utm_source=facebook";
+    expect(detectTrafficSource()).toBe("Facebook");
+
+    window.location.search = "";
+    Object.defineProperty(document, "referrer", {
+      value: "https://m.facebook.com/",
+      configurable: true,
+    });
+    expect(detectTrafficSource()).toBe("Facebook");
+  });
+
+  it("detects WhatsApp correctly", () => {
+    window.location.search = "?utm_source=whatsapp";
+    expect(detectTrafficSource()).toBe("WhatsApp");
+
+    window.location.search = "";
+    Object.defineProperty(document, "referrer", {
+      value: "https://web.whatsapp.com/",
+      configurable: true,
+    });
+    expect(detectTrafficSource()).toBe("WhatsApp");
   });
 });

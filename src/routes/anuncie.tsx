@@ -21,6 +21,7 @@ import { convertPhoto } from "@/lib/image-upload";
 import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { prepareCaptureUpload } from "@/lib/capture-upload.functions";
+import { useSiteAnalytics } from "@/hooks/use-site-analytics";
 
 export const Route = createFileRoute("/anuncie")({
   head: () => ({
@@ -46,6 +47,7 @@ export const Route = createFileRoute("/anuncie")({
 
 function AnunciePage() {
   const queryClient = useQueryClient();
+  const { trackWhatsappClick } = useSiteAnalytics();
   const prepareUpload = useServerFn(prepareCaptureUpload);
   const [submitting, setSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -140,7 +142,8 @@ function AnunciePage() {
     const waText = `Olá! Quero anunciar meu imóvel pelo site. Nome: ${nome.trim()} | Contato: ${whatsapp.trim()} | Tipo: ${tipoImovel}.`;
     const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(waText)}`;
 
-    // Abre o WhatsApp em nova aba
+    // Registra clique no WhatsApp no analytics e abre em nova aba
+    trackWhatsappClick();
     window.open(waUrl, "_blank");
   };
 

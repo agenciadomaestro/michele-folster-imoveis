@@ -21,6 +21,7 @@ import { SearchBox } from "@/components/site/SearchBox";
 import { PropertyCard, CardSkeleton } from "@/components/site/PropertyCard";
 import { supabase } from "@/integrations/supabase/client";
 import { AGENCY, getWhatsappUrl, normalizeProperty, type Property } from "@/lib/realty";
+import { useSiteAnalytics } from "@/hooks/use-site-analytics";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -45,6 +46,7 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   const queryClient = useQueryClient();
+  const { trackWhatsappClick } = useSiteAnalytics();
   const [filterPurpose, setFilterPurpose] = useState<"todos" | "venda" | "locacao">("todos");
 
   const { data, isLoading } = useQuery({
@@ -355,6 +357,7 @@ function Index() {
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackWhatsappClick()}
                 className="btn bg-white text-primary hover:bg-white/90 h-12 px-6 font-bold text-sm shadow-md transition-all active:scale-95"
               >
                 <MessageCircle className="size-4 mr-1 text-emerald-600" />

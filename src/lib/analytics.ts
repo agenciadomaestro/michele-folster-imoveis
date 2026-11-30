@@ -61,9 +61,13 @@ export function detectTrafficSource(): TrafficSource {
     const urlParams = new URLSearchParams(window.location.search);
     const utmSource = (urlParams.get("utm_source") || "").toLowerCase().trim();
     const utmMedium = (urlParams.get("utm_medium") || "").toLowerCase().trim();
+    const hasFbclid = urlParams.has("fbclid");
+    const hasGclid = urlParams.has("gclid");
+    const referrer = (typeof document !== "undefined" ? document.referrer || "" : "").toLowerCase().trim();
 
-    // 1. Meta Ads (Instagram Ads, Facebook Ads, campanhas com utm_medium cpc/paid/ads)
+    // 1. Meta Ads (fbclid presente ou utm_medium contendo cpc, paid, ads vindo de Meta/Facebook/Instagram)
     if (
+      hasFbclid ||
       utmSource.includes("meta") ||
       utmSource.includes("facebook_ads") ||
       utmSource.includes("fb_ads") ||
@@ -73,69 +77,74 @@ export function detectTrafficSource(): TrafficSource {
         utmSource === "instagram" ||
         utmSource === "fb" ||
         utmSource === "ig") &&
+        (utmMedium.includes("cpc") || utmMedium.includes("paid") || utmMedium.includes("ads"))) ||
+      (referrer &&
+        (referrer.includes("facebook.com") ||
+          referrer.includes("l.facebook.com") ||
+          referrer.includes("instagram.com") ||
+          referrer.includes("l.instagram.com")) &&
         (utmMedium.includes("cpc") || utmMedium.includes("paid") || utmMedium.includes("ads")))
     ) {
       return "Meta Ads";
     }
 
-    // 2. Google Meu Negócio
+    // 2. Google Meu Negócio (utm_source contendo gmb, google_meu_negocio ou google-business)
     if (
       utmSource.includes("gmb") ||
+      utmSource.includes("google_meu_negocio") ||
+      utmSource.includes("google-business") ||
       utmSource.includes("google_my_business") ||
       utmSource.includes("meu_negocio") ||
       utmSource.includes("meunegocio") ||
       utmSource.includes("google_maps") ||
-      utmMedium.includes("gmb")
+      utmMedium.includes("gmb") ||
+      (referrer && (referrer.includes("maps.google") || referrer.includes("business.google")))
     ) {
       return "Google Meu Negócio";
     }
 
-    // 3. Instagram (Orgânico)
-    if (utmSource.includes("instagram") || utmSource === "ig") {
-      return "Instagram";
-    }
-
-    // 4. Facebook (Orgânico)
-    if (utmSource.includes("facebook") || utmSource === "fb") {
-      return "Facebook";
-    }
-
-    // 5. WhatsApp
-    if (utmSource.includes("whatsapp") || utmSource === "wa") {
+    // 3. WhatsApp (referrer contendo whatsapp.com ou wa.me, ou utm_source contendo whatsapp)
+    if (
+      utmSource.includes("whatsapp") ||
+      utmSource === "wa" ||
+      (referrer &&
+        (referrer.includes("whatsapp.com") ||
+          referrer.includes("wa.me") ||
+          referrer.includes("api.whatsapp.com") ||
+          referrer.includes("web.whatsapp.com")))
+    ) {
       return "WhatsApp";
     }
 
-    // 6. Google (Busca) via UTM
-    if (utmSource.includes("google")) {
-      return "Google (Busca)";
+    // 4. Instagram (referrer contendo instagram.com ou l.instagram.com, ou utm_source=instagram)
+    if (
+      utmSource.includes("instagram") ||
+      utmSource === "ig" ||
+      (referrer && (referrer.includes("instagram.com") || referrer.includes("l.instagram.com")))
+    ) {
+      return "Instagram";
     }
 
-    // 7. Avaliação por document.referrer caso UTM não esteja presente
-    const referrer = (document.referrer || "").toLowerCase();
-    if (referrer) {
-      if (referrer.includes("maps.google") || referrer.includes("business.google")) {
-        return "Google Meu Negócio";
-      }
-      if (referrer.includes("google.")) {
-        return "Google (Busca)";
-      }
-      if (referrer.includes("instagram.com") || referrer.includes("l.instagram.com")) {
-        return "Instagram";
-      }
-      if (
-        referrer.includes("facebook.com") ||
-        referrer.includes("l.facebook.com") ||
-        referrer.includes("fb.com")
-      ) {
-        return "Facebook";
-      }
-      if (
-        referrer.includes("whatsapp.com") ||
-        referrer.includes("api.whatsapp.com") ||
-        referrer.includes("web.whatsapp.com")
-      ) {
-        return "WhatsApp";
-      }
+    // 5. Facebook (referrer contendo facebook.com, m.facebook.com, l.facebook.com, ou utm_source=facebook sem cpc/ads)
+    if (
+      utmSource.includes("facebook") ||
+      utmSource === "fb" ||
+      (referrer &&
+        (referrer.includes("facebook.com") ||
+          referrer.includes("m.facebook.com") ||
+          referrer.includes("l.facebook.com") ||
+          referrer.includes("fb.com")))
+    ) {
+      return "Facebook";
+    }
+
+    // 6. Google (Busca) (referrer google. sem utm pago/GMB, ou utm_source=google)
+    if (
+      utmSource.includes("google") ||
+      hasGclid ||
+      (referrer && referrer.includes("google."))
+    ) {
+      return "Google (Busca)";
     }
   } catch {
     // Silencioso em caso de erro de parsing
@@ -158,26 +167,43 @@ export async function trackAnalyticsEvent(payload: {
 
   const path = payload.pagePath || window.location.pathname;
 
-  // Não rastreia rotas internas administrativas da equipe
-  if (path.startsWith("/admin")) return null;
+  // Ignorar rotas /admin, /login e /auth para não poluir os dados com acessos internos
+  if (
+    path.startsWith("/admin") ||
+    path.startsWith("/login") ||
+    path.startsWith("/auth")
+  ) {
+    return null;
+  }
 
   const eventId = crypto.randomUUID();
   const sessionId = getSessionId();
   const trafficSource = detectTrafficSource();
+  const userAgent = typeof navigator !== "undefined" ? navigator.userAgent.slice(0, 500) : null;
 
   try {
-    const { error } = await analyticsClient.from("site_analytics").insert({
+    const insertData: Record<string, any> = {
       id: eventId,
       session_id: sessionId,
       event_type: payload.eventType,
       page_path: path,
       property_id: payload.propertyId || null,
       traffic_source: trafficSource,
+      referrer: trafficSource,
+      user_agent: userAgent,
       duration_seconds: 0,
-    });
+    };
+
+    let { error } = await analyticsClient.from("site_analytics").insert(insertData);
+
+    // Se a coluna traffic_source não existir no schema cache, faz fallback sem ela
+    if (error && (error.message?.includes("traffic_source") || error.code === "PGRST204")) {
+      delete insertData.traffic_source;
+      const retry = await analyticsClient.from("site_analytics").insert(insertData);
+      error = retry.error;
+    }
 
     if (error) {
-      // Falha silenciosa para não degradar a experiência do visitante
       return null;
     }
     return eventId;
@@ -192,13 +218,24 @@ export async function trackAnalyticsEvent(payload: {
 export async function updateAnalyticsDuration(eventId: string, seconds: number): Promise<void> {
   if (!eventId || seconds <= 0) return;
 
+  const boundedSeconds = Math.min(Math.max(Math.round(seconds), 0), 86400);
+
   try {
-    await analyticsClient.rpc("update_analytics_duration", {
+    // 1. Tenta a função segura RPC update_analytics_duration
+    const { error: rpcError } = await analyticsClient.rpc("update_analytics_duration", {
       _id: eventId,
-      _seconds: Math.round(seconds),
+      _seconds: boundedSeconds,
     });
+
+    if (!rpcError) return;
+
+    // 2. Fallback direto se a RPC ainda não tiver sido criada no Supabase
+    await analyticsClient
+      .from("site_analytics")
+      .update({ duration_seconds: boundedSeconds })
+      .eq("id", eventId);
   } catch {
-    // Falha silenciosa
+    // Silencioso
   }
 }
 
@@ -280,7 +317,8 @@ export async function fetchAnalyticsData(period: PeriodFilter): Promise<Analytic
     });
 
     pageViews.forEach((pv) => {
-      const src = pv.traffic_source || "Acesso Direto";
+      const rawSrc = pv.traffic_source || (pv as any).referrer || "Acesso Direto";
+      const src = (TRAFFIC_SOURCES.includes(rawSrc as any) ? rawSrc : "Acesso Direto") as TrafficSource;
       const current = sourceCounts[src] ?? 0;
       sourceCounts[src] = current + 1;
     });
@@ -298,7 +336,13 @@ export async function fetchAnalyticsData(period: PeriodFilter): Promise<Analytic
     > = {};
 
     records.forEach((r) => {
-      const pid = r.property_id;
+      let pid = r.property_id;
+      if (!pid && r.page_path && r.page_path.includes("/imovel/")) {
+        const parts = r.page_path.split("/imovel/");
+        if (parts[1]) {
+          pid = parts[1].split("/")[0].split("?")[0].trim();
+        }
+      }
       if (!pid) return;
       let entry = propertyMap[pid];
       if (!entry) {

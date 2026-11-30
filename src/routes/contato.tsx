@@ -3,6 +3,7 @@ import { MessageCircle, Phone, MapPin, Clock, Mail } from "lucide-react";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { LeadForm } from "@/components/site/LeadForm";
 import { AGENCY, getWhatsappUrl } from "@/lib/realty";
+import { useSiteAnalytics } from "@/hooks/use-site-analytics";
 
 export const Route = createFileRoute("/contato")({
   head: () => ({
@@ -15,7 +16,13 @@ export const Route = createFileRoute("/contato")({
       { property: "og:description", content: "Envie sua mensagem e retornaremos em breve." },
     ],
   }),
-  component: () => (
+  component: ContactPage,
+});
+
+function ContactPage() {
+  const { trackWhatsappClick } = useSiteAnalytics();
+
+  return (
     <SiteLayout>
       <div className="container-page grid gap-12 pt-16 md:grid-cols-2">
         <div className="space-y-6">
@@ -33,6 +40,7 @@ export const Route = createFileRoute("/contato")({
               href={getWhatsappUrl()}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => trackWhatsappClick()}
               className="flex items-center gap-3 rounded-2xl bg-emerald-600/10 border border-emerald-600/20 p-4 text-emerald-800 transition-colors hover:bg-emerald-600/20"
             >
               <div className="grid size-11 place-items-center rounded-xl bg-emerald-600 text-white shadow-xs">
@@ -98,5 +106,5 @@ export const Route = createFileRoute("/contato")({
         </div>
       </div>
     </SiteLayout>
-  ),
-});
+  );
+}

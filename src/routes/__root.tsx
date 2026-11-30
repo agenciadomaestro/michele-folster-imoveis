@@ -11,6 +11,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { Analytics } from "@vercel/analytics/react";
 
 import { useAgencyRealtime } from "@/lib/realtime";
 import { usePageViewTracking } from "@/hooks/use-site-analytics";
@@ -128,6 +129,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <Outlet />
       <Toaster position="top-center" theme="light" />
+      <Analytics />
     </QueryClientProvider>
   );
 }

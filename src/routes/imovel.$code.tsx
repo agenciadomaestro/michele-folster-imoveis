@@ -199,9 +199,12 @@ function PropertyPage() {
           photos={photos}
           title={p.title}
           selected={idx}
-          onOpen={() => setZoom(true)}
+          onOpen={() => {
+            if (p?.id) trackPhotoSwipe(p.id);
+            setZoom(true);
+          }}
           onSelect={(index) => {
-            trackPhotoSwipe(p.id);
+            if (p?.id) trackPhotoSwipe(p.id);
             setIdx(index);
           }}
         />

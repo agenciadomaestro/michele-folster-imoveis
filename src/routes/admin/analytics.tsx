@@ -127,13 +127,16 @@ function AnalyticsDashboardPage() {
     enabled: isAuthorized,
   });
 
-  // Mapa de imóveis por ID
+  // Mapa de imóveis por ID e por Código
   const propertyMap = new Map(properties.map((p) => [p.id, p]));
+  const propertyMapByCode = new Map(properties.map((p) => [(p.code || "").toLowerCase(), p]));
 
   // Cruzar ranking de imóveis com os dados cadastrais
   const rankedProperties = (analytics?.topProperties || [])
     .map((item) => {
-      const prop = propertyMap.get(item.propertyId);
+      const prop =
+        propertyMap.get(item.propertyId) ||
+        propertyMapByCode.get(item.propertyId.toLowerCase());
       return {
         ...item,
         property: prop || null,

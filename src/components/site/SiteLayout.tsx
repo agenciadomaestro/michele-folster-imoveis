@@ -388,6 +388,24 @@ export function SiteLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </footer>
+
+      {/* Botão Flutuante do WhatsApp */}
+      <aside aria-label="Atendimento rápido no WhatsApp" className="fixed bottom-5 right-5 z-40">
+        <a
+          href={whatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => trackWhatsappClick()}
+          className="group flex items-center gap-2 rounded-full bg-[#25D366] text-white p-3.5 sm:px-4 sm:py-3 shadow-lg hover:shadow-xl hover:scale-105 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-[#25D366] focus:ring-offset-2"
+          title="Fale conosco no WhatsApp"
+          aria-label="Fale conosco no WhatsApp"
+        >
+          <MessageCircle className="size-6 fill-current text-white shrink-0" />
+          <span className="hidden sm:inline font-bold text-xs tracking-wide">
+            Fale no WhatsApp
+          </span>
+        </a>
+      </aside>
     </div>
   );
 }
