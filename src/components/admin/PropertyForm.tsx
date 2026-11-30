@@ -1157,7 +1157,7 @@ export function PropertyForm({ propertyId, onSuccess, onClose }: PropertyFormPro
                 <label className="label">Cidade *</label>
                 <input
                   className="field"
-                  placeholder="Ex: Florianópolis"
+                  placeholder="Ex: Caçapava"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   required

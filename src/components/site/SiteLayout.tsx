@@ -235,8 +235,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
           <div className="space-y-4 lg:col-span-2">
             <Logo />
             <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
-              {AGENCY.tagline}. Selecionamos casas, apartamentos de alto padrão, terrenos e
-              coberturas nas regiões mais valorizadas de Santa Catarina.
+              Imóveis selecionados com atendimento próximo e consultoria exclusiva. Selecionamos casas, apartamentos, terrenos e imóveis comerciais nas regiões mais valorizadas de Caçapava e do Vale do Paraíba.
             </p>
             <div className="pt-2 text-xs text-muted-foreground space-y-1.5">
               <p className="flex items-center gap-2">

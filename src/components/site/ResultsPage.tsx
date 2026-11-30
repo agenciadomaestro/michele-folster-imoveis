@@ -1,8 +1,11 @@
+import { useRef } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { SearchX, ChevronLeft, ChevronRight } from "lucide-react";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { PropertyCard, CardSkeleton } from "@/components/site/PropertyCard";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { getPaginationWindow } from "@/lib/pagination";
 import {
   fetchLocations,
   PAGE_SIZE,
@@ -18,6 +21,8 @@ export function ResultsPage({
   fixedPurpose?: "venda" | "locacao";
   title?: string;
 }) {
+  const isMobile = useIsMobile();
+  const gridContainerRef = useRef<HTMLDivElement>(null);
   const raw = useSearch({ strict: false }) as SearchFilters;
   const search: SearchFilters = fixedPurpose ? { ...raw, purpose: fixedPurpose } : raw;
   const navigate = useNavigate();
@@ -38,6 +43,24 @@ export function ResultsPage({
   const hasFilters = Object.entries(raw).some(
     ([k, v]) => k !== "page" && k !== "sort" && v != null && v !== "",
   );
+
+  const handlePageChange = (newPage: number) => {
+    if (newPage < 1 || newPage > pages || newPage === page) return;
+    set({ page: newPage });
+    if (gridContainerRef.current) {
+      const yOffset = -90; // offset para não ficar atrás do cabeçalho fixo
+      const y =
+        gridContainerRef.current.getBoundingClientRect().top +
+        window.pageYOffset +
+        yOffset;
+      window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  // Lógica de navegação em janelas / blocos fixos: 7 no mobile (< 768px) e 15 no desktop (>= 768px)
+  const { visiblePages } = getPaginationWindow(page, pages, isMobile);
 
   const numInput = (key: keyof SearchFilters, placeholder: string) => (
     <input
@@ -186,7 +209,7 @@ export function ResultsPage({
             )}
           </aside>
 
-          <div className="min-w-0 flex-1">
+          <div ref={gridContainerRef} className="min-w-0 flex-1 scroll-mt-24">
             <div className="mb-5 flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full">
               <span className="text-xs text-muted-foreground whitespace-nowrap">Ordenar</span>
               <select
@@ -225,32 +248,45 @@ export function ResultsPage({
               </div>
             )}
             {pages > 1 && (
-              <div className="mt-10 flex items-center justify-center gap-1">
-                <button
-                  className="btn btn-outline size-10 rounded-full p-0"
-                  disabled={page <= 1}
-                  onClick={() => set({ page: page - 1 })}
-                  aria-label="Anterior"
+              <div className="mt-12 flex items-center justify-center w-full">
+                <nav
+                  aria-label="Navegação entre páginas de imóveis"
+                  className="flex items-center justify-center gap-1 sm:gap-1.5 flex-nowrap max-w-full overflow-x-auto py-2 px-1"
                 >
-                  <ChevronLeft className="size-4" />
-                </button>
-                {Array.from({ length: pages }).map((_, i) => (
                   <button
-                    key={i}
-                    onClick={() => set({ page: i + 1 })}
-                    className={`btn size-10 rounded-full p-0 ${page === i + 1 ? "btn-primary" : "btn-ghost"}`}
+                    className="btn btn-outline size-8 sm:size-10 rounded-full p-0 shrink-0 text-foreground"
+                    disabled={page <= 1}
+                    onClick={() => handlePageChange(page - 1)}
+                    aria-label="Página anterior"
                   >
-                    {i + 1}
+                    <ChevronLeft className="size-4" />
                   </button>
-                ))}
-                <button
-                  className="btn btn-outline size-10 rounded-full p-0"
-                  disabled={page >= pages}
-                  onClick={() => set({ page: page + 1 })}
-                  aria-label="Próxima"
-                >
-                  <ChevronRight className="size-4" />
-                </button>
+                  {visiblePages.map((p) => {
+                    const isCurrent = page === p;
+                    return (
+                      <button
+                        key={p}
+                        onClick={() => handlePageChange(p)}
+                        aria-current={isCurrent ? "page" : undefined}
+                        className={`btn size-8 sm:size-10 rounded-full p-0 shrink-0 text-xs sm:text-sm font-semibold transition-all ${
+                          isCurrent
+                            ? "btn-primary shadow-xs"
+                            : "btn-ghost text-muted-foreground hover:text-foreground hover:bg-secondary"
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    );
+                  })}
+                  <button
+                    className="btn btn-outline size-8 sm:size-10 rounded-full p-0 shrink-0 text-foreground"
+                    disabled={page >= pages}
+                    onClick={() => handlePageChange(page + 1)}
+                    aria-label="Próxima página"
+                  >
+                    <ChevronRight className="size-4" />
+                  </button>
+                </nav>
               </div>
             )}
           </div>

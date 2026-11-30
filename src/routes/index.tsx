@@ -27,7 +27,7 @@ export const Route = createFileRoute("/")({
     meta: [
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { title: "Michele Folster Imóveis — Imóveis Selecionados em Santa Catarina" },
+      { title: "Michele Folster Imóveis — Imóveis Selecionados em Caçapava e Vale do Paraíba" },
       {
         name: "description",
         content:
@@ -36,7 +36,7 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: "Michele Folster Imóveis — Boutique Imobiliária" },
       {
         property: "og:description",
-        content: "Imóveis exclusivos em Florianópolis e região com consultoria personalizada.",
+        content: "Imóveis exclusivos em Caçapava e região com consultoria personalizada.",
       },
     ],
   }),

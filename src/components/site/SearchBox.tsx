@@ -206,7 +206,7 @@ export function SearchBox() {
             <div className="relative flex-1">
               <input
                 className="field pl-4 pr-10 text-sm"
-                placeholder="Ex: Apartamento com 3 quartos vista mar em Florianópolis"
+                placeholder="Ex: Casa com 3 quartos em condomínio fechado em Caçapava"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
