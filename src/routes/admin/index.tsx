@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import {
   Building2,
   Users,
@@ -16,6 +16,7 @@ import {
   X,
   Menu,
   Kanban,
+  ChevronLeft,
   ChevronRight,
   MessageSquare,
   Sliders,
@@ -27,11 +28,20 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { Logo } from "@/components/site/SiteLayout";
 import { toast } from "sonner";
-import { normalizeProperty, priceLabel, resolvePhotoUrl, type Property } from "@/lib/realty";
+import {
+  normalizeProperty,
+  priceLabel,
+  resolvePhotoUrl,
+  PROPERTY_TYPES,
+  type Property,
+} from "@/lib/realty";
 import { getCurrentUserProfile, fetchBrokers } from "@/lib/brokers";
 import { fetchMessages } from "@/lib/messages";
 import { fetchLeads } from "@/lib/leads";
 import { BrokerManagementModal } from "@/components/admin/BrokerManagementModal";
+import { AdminPropertyFilters } from "@/components/admin/AdminPropertyFilters";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { getPaginationWindow } from "@/lib/pagination";
 
 export const Route = createFileRoute("/admin/")({
   head: () => ({
@@ -58,6 +68,24 @@ function AdminDashboard() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [searchCode, setSearchCode] = useState("");
+  const [statusFilter, setStatusFilter] = useState("todos");
+  const [purposeFilter, setPurposeFilter] = useState("todos");
+  const [typeFilter, setTypeFilter] = useState("todos");
+  const [neighborhoodFilter, setNeighborhoodFilter] = useState("todos");
+  const [bedroomsFilter, setBedroomsFilter] = useState("todos");
+  const [bathroomsFilter, setBathroomsFilter] = useState("todos");
+  const [parkingFilter, setParkingFilter] = useState("todos");
+  const [minPrice, setMinPrice] = useState<number | "">("");
+  const [maxPrice, setMaxPrice] = useState<number | "">("");
+  const [minArea, setMinArea] = useState<number | "">("");
+  const [maxArea, setMaxArea] = useState<number | "">("");
+
+  // Paginação e controle de quantidade por página
+  const isMobile = useIsMobile();
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number | "all">(10);
+  const propertiesSectionRef = useRef<HTMLDivElement>(null);
+
   const [isBrokersModalOpen, setIsBrokersModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -295,15 +323,232 @@ function AdminDashboard() {
     }
   };
 
+  const availableTypes = useMemo(() => {
+    const set = new Set<string>(PROPERTY_TYPES);
+    for (const p of visibleProperties) {
+      const t = p.type || p.property_type;
+      if (t && t.trim()) set.add(t.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [visibleProperties]);
+
+  const availableNeighborhoods = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of visibleProperties) {
+      if (p.neighborhood && p.neighborhood.trim()) {
+        set.add(p.neighborhood.trim());
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [visibleProperties]);
+
+  const hasActiveFilters = Boolean(
+    searchCode.trim().length > 0 ||
+    statusFilter !== "todos" ||
+    purposeFilter !== "todos" ||
+    typeFilter !== "todos" ||
+    neighborhoodFilter !== "todos" ||
+    bedroomsFilter !== "todos" ||
+    bathroomsFilter !== "todos" ||
+    parkingFilter !== "todos" ||
+    minPrice !== "" ||
+    maxPrice !== "" ||
+    minArea !== "" ||
+    maxArea !== ""
+  );
+
+  const clearAllFilters = () => {
+    setSearchCode("");
+    setStatusFilter("todos");
+    setPurposeFilter("todos");
+    setTypeFilter("todos");
+    setNeighborhoodFilter("todos");
+    setBedroomsFilter("todos");
+    setBathroomsFilter("todos");
+    setParkingFilter("todos");
+    setMinPrice("");
+    setMaxPrice("");
+    setMinArea("");
+    setMaxArea("");
+    setCurrentPage(1);
+  };
+
+  // Resetar para a página 1 sempre que qualquer filtro ou o tamanho de página mudar
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    searchCode,
+    statusFilter,
+    purposeFilter,
+    typeFilter,
+    neighborhoodFilter,
+    bedroomsFilter,
+    bathroomsFilter,
+    parkingFilter,
+    minPrice,
+    maxPrice,
+    minArea,
+    maxArea,
+    pageSize,
+  ]);
+
   const cleanSearchTerm = normalizeSearchText(searchCode);
 
-  const filteredProperties = visibleProperties.filter((item) => {
-    if (cleanSearchTerm.length < 3) return true;
-    const codeMatch = normalizeSearchText(item.code).includes(cleanSearchTerm);
-    const ownerName = getOwnerName(item);
-    const ownerMatch = normalizeSearchText(ownerName).includes(cleanSearchTerm);
-    return codeMatch || ownerMatch;
-  });
+  const filteredProperties = useMemo(() => {
+    return visibleProperties.filter((item) => {
+      // 1. Busca por código, proprietário ou título
+      if (cleanSearchTerm) {
+        const codeMatch = normalizeSearchText(item.code).includes(cleanSearchTerm);
+        const ownerName = getOwnerName(item);
+        const ownerMatch = normalizeSearchText(ownerName).includes(cleanSearchTerm);
+        const titleMatch = normalizeSearchText(item.title).includes(cleanSearchTerm);
+        if (!codeMatch && !ownerMatch && !titleMatch) return false;
+      }
+
+      // 2. Status de publicação
+      if (statusFilter !== "todos") {
+        const isPub = item.status === "publicado" || item.status === "published";
+        if (statusFilter === "publicado" && !isPub) return false;
+        if (statusFilter === "rascunho" && isPub) return false;
+        if (statusFilter === "destaque" && !item.featured) return false;
+      }
+
+      // 3. Finalidade
+      if (purposeFilter !== "todos") {
+        if (purposeFilter === "venda" && item.purpose !== "venda" && item.purpose !== "ambos") return false;
+        if (purposeFilter === "locacao" && item.purpose !== "locacao" && item.purpose !== "ambos") return false;
+        if (purposeFilter === "ambos" && item.purpose !== "ambos") return false;
+      }
+
+      // 4. Tipo de imóvel
+      if (typeFilter !== "todos") {
+        const t = (item.type || item.property_type || "").trim().toLowerCase();
+        if (t !== typeFilter.trim().toLowerCase()) return false;
+      }
+
+      // 5. Bairro / Condomínio
+      if (neighborhoodFilter !== "todos") {
+        const n = (item.neighborhood || "").trim().toLowerCase();
+        if (n !== neighborhoodFilter.trim().toLowerCase()) return false;
+      }
+
+      // 6. Quartos (1+, 2+, 3+, 4+)
+      if (bedroomsFilter !== "todos") {
+        const minBeds = Number(bedroomsFilter);
+        const itemBeds = Number(item.bedrooms ?? 0);
+        if (itemBeds < minBeds) return false;
+      }
+
+      // 7. Banheiros (1+, 2+, 3+, 4+)
+      if (bathroomsFilter !== "todos") {
+        const minBaths = Number(bathroomsFilter);
+        const itemBaths = Number(item.bathrooms ?? 0);
+        if (itemBaths < minBaths) return false;
+      }
+
+      // 8. Vagas (1+, 2+, 3+, 4+)
+      if (parkingFilter !== "todos") {
+        const minParking = Number(parkingFilter);
+        const itemParking = Number(item.parking ?? item.parking_spaces ?? (item as any).garage ?? 0);
+        if (itemParking < minParking) return false;
+      }
+
+      // 9. Preço Mínimo e Máximo
+      if (minPrice !== "" || maxPrice !== "") {
+        const price = item.sale_price ?? item.price ?? item.rent_price ?? 0;
+        if (minPrice !== "" && price < Number(minPrice)) return false;
+        if (maxPrice !== "" && price > Number(maxPrice)) return false;
+      }
+
+      // 10. Área Mínima e Máxima
+      if (minArea !== "" || maxArea !== "") {
+        const area =
+          item.area_useful ??
+          item.useful_area ??
+          item.area_built ??
+          item.built_area ??
+          item.area_land ??
+          item.total_area ??
+          0;
+        if (minArea !== "" && area < Number(minArea)) return false;
+        if (maxArea !== "" && area > Number(maxArea)) return false;
+      }
+
+      return true;
+    });
+  }, [
+    visibleProperties,
+    cleanSearchTerm,
+    statusFilter,
+    purposeFilter,
+    typeFilter,
+    neighborhoodFilter,
+    bedroomsFilter,
+    bathroomsFilter,
+    parkingFilter,
+    minPrice,
+    maxPrice,
+    minArea,
+    maxArea,
+    propertyOwnerMap,
+  ]);
+
+  const totalPages =
+    pageSize === "all"
+      ? 1
+      : Math.max(1, Math.ceil(filteredProperties.length / (pageSize as number)));
+
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages);
+    }
+  }, [totalPages, currentPage]);
+
+  const paginatedProperties = useMemo(() => {
+    if (pageSize === "all") return filteredProperties;
+    const startIndex = (currentPage - 1) * pageSize;
+    return filteredProperties.slice(startIndex, startIndex + pageSize);
+  }, [filteredProperties, currentPage, pageSize]);
+
+  const { visiblePages } = getPaginationWindow(currentPage, totalPages, isMobile);
+
+  const handlePageChange = (newPage: number) => {
+    if (newPage < 1 || newPage > totalPages || newPage === currentPage) return;
+    setCurrentPage(newPage);
+    if (propertiesSectionRef.current) {
+      const yOffset = -90;
+      const y =
+        propertiesSectionRef.current.getBoundingClientRect().top +
+        window.pageYOffset +
+        yOffset;
+      window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const resultsCounterText = useMemo(() => {
+    const totalFiltered = filteredProperties.length;
+    const totalVisible = visibleProperties.length;
+
+    if (totalFiltered === 0) return "Nenhum imóvel encontrado";
+
+    if (pageSize === "all") {
+      if (hasActiveFilters) {
+        return `Exibindo todos os ${totalFiltered} de ${totalVisible} imóveis filtrados`;
+      }
+      return `Exibindo todos os ${totalFiltered} imóveis cadastrados`;
+    }
+
+    const start = (currentPage - 1) * pageSize + 1;
+    const end = Math.min(currentPage * pageSize, totalFiltered);
+    const displayedCount = end - start + 1;
+
+    if (hasActiveFilters) {
+      return `Exibindo ${displayedCount} de ${totalFiltered} imóveis filtrados`;
+    }
+    return `Exibindo ${displayedCount} de ${totalVisible} imóveis cadastrados`;
+  }, [filteredProperties.length, visibleProperties.length, pageSize, currentPage, hasActiveFilters]);
 
   const handleLogout = async () => {
     const { error } = await supabase.auth.signOut();
@@ -666,17 +911,15 @@ function AdminDashboard() {
         </div>
 
         {/* Properties Section */}
-        <div className="panel p-6 shadow-sm">
+        <div ref={propertiesSectionRef} className="panel p-6 shadow-sm scroll-mt-20">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-xl font-bold">Imóveis Cadastrados</h2>
-                {searchCode && (
-                  <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-primary">
-                    {filteredProperties.length}{" "}
-                    {filteredProperties.length === 1 ? "resultado" : "resultados"}
-                  </span>
-                )}
+                <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-primary">
+                  {filteredProperties.length}{" "}
+                  {filteredProperties.length === 1 ? "imóvel" : "imóveis"}
+                </span>
               </div>
               <p className="text-xs text-muted-foreground">
                 Lista de imóveis gerenciados no sistema
@@ -715,6 +958,39 @@ function AdminDashboard() {
             </div>
           </div>
 
+          {/* Barra de Segmentação Avançada */}
+          <AdminPropertyFilters
+            statusFilter={statusFilter}
+            setStatusFilter={setStatusFilter}
+            purposeFilter={purposeFilter}
+            setPurposeFilter={setPurposeFilter}
+            typeFilter={typeFilter}
+            setTypeFilter={setTypeFilter}
+            neighborhoodFilter={neighborhoodFilter}
+            setNeighborhoodFilter={setNeighborhoodFilter}
+            bedroomsFilter={bedroomsFilter}
+            setBedroomsFilter={setBedroomsFilter}
+            bathroomsFilter={bathroomsFilter}
+            setBathroomsFilter={setBathroomsFilter}
+            parkingFilter={parkingFilter}
+            setParkingFilter={setParkingFilter}
+            minPrice={minPrice}
+            setMinPrice={setMinPrice}
+            maxPrice={maxPrice}
+            setMaxPrice={setMaxPrice}
+            minArea={minArea}
+            setMinArea={setMinArea}
+            maxArea={maxArea}
+            setMaxArea={setMaxArea}
+            pageSize={pageSize}
+            setPageSize={setPageSize}
+            availableTypes={availableTypes}
+            availableNeighborhoods={availableNeighborhoods}
+            hasActiveFilters={hasActiveFilters}
+            clearAllFilters={clearAllFilters}
+            resultsCounterText={resultsCounterText}
+          />
+
           {loadingProps ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
               Carregando lista de imóveis...
@@ -741,27 +1017,26 @@ function AdminDashboard() {
               <Search className="mx-auto size-10 text-muted-foreground/40 mb-3" />
               <p className="text-base font-semibold">Nenhum imóvel encontrado</p>
               <p className="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
-                Não encontramos nenhum imóvel com código ou proprietário contendo{" "}
-                <span className="font-bold text-foreground">
-                  "{searchCode}"
-                </span>
-                .
+                Não encontramos nenhum imóvel correspondente aos filtros selecionados.
               </p>
-              <button
-                type="button"
-                onClick={() => setSearchCode("")}
-                className="btn btn-outline text-xs h-8 mt-4"
-              >
-                Limpar busca
-              </button>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="btn btn-outline text-xs h-8 mt-4"
+                >
+                  Limpar filtros
+                </button>
+              )}
             </div>
           ) : (
-            <div className="divide-y divide-border overflow-hidden">
-              {filteredProperties.map((item) => {
-                const coverPhoto = resolvePhotoUrl(
-                  item.property_photos?.sort((a, b) => a.position - b.position)[0]?.url,
-                );
-                return (
+            <>
+              <div className="divide-y divide-border overflow-hidden">
+                {paginatedProperties.map((item) => {
+                  const coverPhoto = resolvePhotoUrl(
+                    item.property_photos?.sort((a, b) => a.position - b.position)[0]?.url,
+                  );
+                  return (
                   <div
                     key={item.id}
                     className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-4 hover:bg-secondary/30 transition-colors rounded-xl px-2 sm:px-3 w-full max-w-full box-border"
@@ -916,7 +1191,89 @@ function AdminDashboard() {
                 );
               })}
             </div>
-          )}
+
+            {filteredProperties.length > 0 && (
+              <div className="mt-8 pt-4 border-t border-border/60 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="text-xs text-muted-foreground order-2 sm:order-1 text-center sm:text-left">
+                  {pageSize === "all" ? (
+                    <>
+                      Exibindo todos os <strong className="text-foreground">{filteredProperties.length}</strong> imóveis
+                    </>
+                  ) : (
+                    <>
+                      Página <strong className="text-foreground">{currentPage}</strong> de{" "}
+                      <strong className="text-foreground">{totalPages}</strong>{" "}
+                      <span className="hidden sm:inline">
+                        • {filteredProperties.length}{" "}
+                        {filteredProperties.length === 1 ? "imóvel filtrado" : "imóveis filtrados"}
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                {pageSize !== "all" && totalPages > 1 && (
+                  <nav
+                    aria-label="Navegação entre páginas de imóveis no painel"
+                    className="flex items-center justify-center gap-1 sm:gap-1.5 flex-nowrap max-w-full overflow-x-auto py-1 order-1 sm:order-2"
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-outline size-8 sm:size-9 rounded-full p-0 shrink-0 text-foreground"
+                      disabled={currentPage <= 1}
+                      onClick={() => handlePageChange(currentPage - 1)}
+                      aria-label="Página anterior"
+                    >
+                      <ChevronLeft className="size-4" />
+                    </button>
+                    {visiblePages.map((p) => {
+                      const isCurrent = currentPage === p;
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => handlePageChange(p)}
+                          aria-current={isCurrent ? "page" : undefined}
+                          className={`btn size-8 sm:size-9 rounded-full p-0 shrink-0 text-xs sm:text-sm font-semibold transition-all ${
+                            isCurrent
+                              ? "btn-primary shadow-xs"
+                              : "btn-ghost text-muted-foreground hover:text-foreground hover:bg-secondary"
+                          }`}
+                        >
+                          {p}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      className="btn btn-outline size-8 sm:size-9 rounded-full p-0 shrink-0 text-foreground"
+                      disabled={currentPage >= totalPages}
+                      onClick={() => handlePageChange(currentPage + 1)}
+                      aria-label="Próxima página"
+                    >
+                      <ChevronRight className="size-4" />
+                    </button>
+                  </nav>
+                )}
+
+                <div className="flex items-center gap-2 text-xs text-muted-foreground order-3">
+                  <span className="font-medium whitespace-nowrap">Exibir:</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) =>
+                      setPageSize(e.target.value === "all" ? "all" : Number(e.target.value))
+                    }
+                    className="field h-8 px-2.5 text-xs font-semibold bg-background"
+                  >
+                    <option value={10}>10 por página</option>
+                    <option value={50}>50 por página</option>
+                    <option value={100}>100 por página</option>
+                    <option value="all">Lista completa (todos)</option>
+                  </select>
+                </div>
+              </div>
+            )}
+          </>
+        )}
         </div>
       </main>
 
